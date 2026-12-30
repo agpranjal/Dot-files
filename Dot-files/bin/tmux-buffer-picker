@@ -1,0 +1,19 @@
+#!/bin/bash
+set -o pipefail
+export PATH=/opt/homebrew/bin:/usr/bin:/bin SHELL=/bin/sh
+unset FZF_DEFAULT_OPTS FZF_DEFAULT_OPTS_FILE
+if [[ $1 == preview ]]; then
+    tmux save-buffer -b "$2" - | /usr/bin/perl -pe 's/[\x00-\x08\x0b-\x1f\x7f]/./g'
+    exit
+fi
+rows=$(tmux list-buffers -F $'#{buffer_name}\t#{t/f/%H#:%M:buffer_created}  #{buffer_sample}') || exit 1
+if [[ -z $rows ]]; then tmux display-message 'No tmux buffers yet'; exit; fi
+choice=$(printf '%s\n' "$rows" | "$HOME/.fzf/bin/fzf" --no-multi --layout=reverse --no-sort --delimiter=$'\t' --with-nth=2.. --prompt='Buffers > ' --header='Enter  Copy     Esc  Cancel     Shift+Up/Down  Scroll preview' --preview='"$HOME/.local/bin/tmux-buffer-picker" preview {1}' --preview-window='down,55%,wrap' --bind='shift-up:preview-up,shift-down:preview-down' --color=16) || exit 0
+name=${choice%%$'\t'*}
+[[ -n $name ]] || exit 0
+tmux save-buffer -b "$name" - | /usr/bin/pbcopy || exit 1
+latest=$(tmux list-buffers -F '#{buffer_name}' | head -1)
+if [[ $latest != "$name" ]]; then
+    tmux save-buffer -b "$name" - | tmux load-buffer - || exit 1
+fi
+tmux display-message 'Copied to macOS and tmux'

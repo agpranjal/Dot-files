@@ -1,0 +1,10 @@
+#!/bin/zsh -f
+export PATH="$HOME/.fzf/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+if [[ $1 == --edit ]]; then
+  shift
+  tmux -S "$YAZI_PARENT_SOCKET" new-window -t "$YAZI_PARENT_SESSION:" -c "$PWD" -e "PATH=$PATH" "$HOME/.local/bin/lvim" -- "$@" && ya emit quit
+  exit $?
+fi
+export YAZI_PARENT_SOCKET="${TMUX%%,*}" YAZI_PARENT_SESSION="$(tmux display-message -p -t "$TMUX_PANE" '#{session_id}')"
+export EDITOR="$0 --edit" VISUAL="$0 --edit"
+exec tmux -L yazi-popup-$$ -f /dev/null new-session /opt/homebrew/bin/yazi \; set-option status off \; set-option mouse on \; set-option prefix None

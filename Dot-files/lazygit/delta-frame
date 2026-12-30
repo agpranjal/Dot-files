@@ -1,0 +1,200 @@
+#!/usr/bin/python3
+"""Frame Delta file headings and label hunk headings without editing diff rows."""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unicodedata
+
+width = max(10, shutil.get_terminal_size().columns)
+blue, accent, muted, reset = ["\033["+n+"m" for n in ("34","1;35","38;2;127;132;156","0")]
+def plain(s):
+    return re.sub(r"\033\[[0-9;]*m","",s.rstrip("\n"))
+
+def cells(s):
+    return sum(0 if unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+
+def chunks(s, limit):
+    row, used = "", 0
+    for c in s:
+        size = cells(c)
+        if used+size > limit:
+            yield row
+            row, used = "", 0
+        row += c
+        used += size
+    yield row
+
+# Read the actual patch, not the working tree. Fall back to streaming on large
+# reviews, where waiting for a full pass would make the pager feel sluggish.
+def stats(data):
+    files = []
+    active = False
+    for raw in data.splitlines():
+        line = re.sub(rb"\x1b\[[0-9;]*m", b"", raw)
+        if line.startswith(b"diff --git "):
+            files.append([0,0,0])
+            active = False
+        elif files and line.startswith(b"@@ "):
+            active = True
+            files[-1][2] += 1
+        elif active and line.startswith(b"+"):
+            files[-1][0] += 1
+        elif active and line.startswith(b"-"):
+            files[-1][1] += 1
+    return files
+
+def banner(path, index, files):
+    tag = f"{index}/{len(files)}" if index <= len(files) else str(index)
+    info = ""
+    if index <= len(files):
+        a,d,h = files[index-1]
+        if h:
+            info = f"  +{a}  -{d} "
+    prefix = " " + tag + "  "
+    if cells(info+prefix) >= width-5:
+        info = ""
+    rows = list(chunks(path,max(1,width-cells(prefix+info)-1)))
+    for n,row in enumerate(rows):
+        left = prefix if n == 0 else " "*cells(prefix)
+        right = info if n == 0 else ""
+        gap = width-cells(left+row+right)
+        yield "\033[7;34m"+left+"\033[1m"+row+" "*max(0,gap)+right+reset+"\n"
+
+def draw(lines, files):
+    path, idx, blanks = "", 0, 0
+    for line in lines:
+        if line == "\n":
+            blanks += 1
+            continue
+        if line.startswith(blue) and re.fullmatch("─+┐",plain(line)):
+            raw=[line]
+            for part in lines:
+                raw.append(part)
+                if not plain(part).endswith("│"):
+                    break
+            if len(raw)<3 or not re.fullmatch("─+┴─*",plain(raw[-1])):
+                yield "\n"*blanks+"".join(raw)
+                blanks=0
+                continue
+            idx+=1
+            path="".join(plain(p)[:-1].rstrip() for p in raw[1:-1])
+            if idx>1 or blanks:
+                yield "\n"
+            blanks=0
+            yield from banner(path,idx,files)
+            continue
+        found=re.match(r"^([0-9]+):\s*(.*)",plain(line))
+        if path and found and line.startswith(blue):
+            raw=[line]
+            for part in lines:
+                raw.append(part)
+                if not part.startswith(accent):
+                    break
+            if not re.fullmatch("─+",plain(raw[-1])):
+                yield "\n"*blanks+"".join(raw)
+                blanks=0
+                continue
+            blanks=0
+            context=(found[2]+"".join(plain(x) for x in raw[1:-1])).strip()
+            yield "\n"
+            indent = 7 if "--side-by-side" in sys.argv else 14
+            for row in chunks(context, max(1, width-indent-1)) if context else ():
+                yield muted+" "*indent+row+reset+"\n"
+            continue
+        yield "\n"*blanks+line
+        blanks=0
+    yield "\n"*blanks
+
+from itertools import chain
+from email.utils import parsedate_to_datetime
+
+def compact(lines):
+    first=next(lines,"")
+    commit=re.match(r"^commit ([0-9a-f]{7,64})\b",plain(first))
+    if not commit:
+        yield from chain([first],lines)
+        return
+    original=[first]
+    for row in lines:
+        original.append(row)
+        if len(original)>500 or plain(row)=="---" or plain(row).startswith("─"):
+            break
+    text=[plain(r) for r in original]
+    if text[-1]!="---" or "" not in text:
+        yield from chain(original,lines)
+        return
+    for row in lines:
+        original.append(row)
+        if not plain(row) or len(original)>1000:
+            break
+    stat=next((plain(r) for r in reversed(original) if re.match(r"^ +\d+ files? changed",plain(r))),"")
+    author=next((r[7:].strip().split(" <")[0] for r in text if r.startswith("Author:")),"")
+    date=next((r[5:].strip() for r in text if r.startswith("Date:")),"")
+    try:
+        date=parsedate_to_datetime(date).strftime("%d %b %Y %H:%M %z")
+    except (TypeError,ValueError,OverflowError):
+        pass
+    if not (stat and author and date):
+        yield from chain(original,lines)
+        return
+    count=stat.split(",")[0].strip().replace(" changed","")
+    adds=re.search(r"(\d+) insertion",stat)
+    dels=re.search(r"(\d+) deletion",stat)
+    merge=next((r for r in text if r.startswith("Merge:")),"")
+    yield (muted+commit[1][:9]+"  "+author+"  "+date+"  "+count+
+           "\033[32m +"+(adds[1] if adds else "0")+"\033[31m -"+(dels[1] if dels else "0")+reset+"\n")
+    if merge:
+        yield merge+"\n"
+    for msg in text[text.index("")+1:-1]:
+        yield (msg[4:] if msg.startswith("    ") else msg)+"\n"
+    yield "\n"
+    yield from lines
+
+def aligned(lines):
+    for line in lines:
+        if "--side-by-side" in sys.argv or not line.startswith((blue,"\033[38;2;69;71;90m")):
+            yield line
+            continue
+        visible=plain(line)
+        gutter=re.match(r"^ *\d* │  *\d* │ ",visible)
+        if not gutter or len(visible)<width//2 or cells(visible)<=width:
+            yield line
+            continue
+        pad=" "*gutter.end()
+        used=0
+        state=""
+        for token in re.findall(r"\033\[[0-9;]*m|.",line.rstrip("\n")):
+            if token.startswith("\033"):
+                state="" if token in (reset,"\033[m") else state+token
+            else:
+                n=cells(token)
+                if used+n>width:
+                    yield reset+"\n"+pad+state
+                    used=len(pad)
+                used+=n
+            yield token
+        yield "\n"
+
+import threading
+limit=8*1024*1024
+data=sys.stdin.buffer.read(limit+1)
+files=stats(data) if len(data)<=limit else []
+def feed(stream):
+    try:
+        with stream:
+            stream.write(data)
+            if len(data)>limit:
+                shutil.copyfileobj(sys.stdin.buffer,stream)
+    except BrokenPipeError:
+        pass
+
+with subprocess.Popen(["/opt/homebrew/bin/delta","--width="+str(width),*sys.argv[1:]],
+                      stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
+    sender=threading.Thread(target=feed,args=(proc.stdin,),daemon=True)
+    sender.start()
+    lines=(b.decode("utf8","surrogateescape") for b in proc.stdout)
+    sys.stdout.writelines(aligned(draw(compact(lines),files)))
+    sender.join()
+sys.exit(proc.returncode)

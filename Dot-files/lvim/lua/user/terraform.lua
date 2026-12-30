@@ -1,0 +1,4 @@
+-- Terraform is handled by LunarVim's automatic LSP configuration after
+-- Mason initializes on `User FileOpened`. Calling lsp_manager.setup() from
+-- config.lua runs too early and sees an uninitialized (apparently empty)
+-- Mason registry.

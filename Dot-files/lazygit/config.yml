@@ -1,0 +1,45 @@
+gui:
+  border: rounded
+  sidePanelWidth: 0.23
+  showFileTree: false
+  scrollPastBottom: false
+  nerdFontsVersion: ""
+  showRandomTip: false
+  showCommandLog: false
+  showBottomLine: true
+  theme:
+    activeBorderColor: [blue, bold]
+    inactiveBorderColor: [default, dim]
+    searchingActiveBorderColor: [cyan, bold]
+    selectedLineBgColor: [blue]
+    inactiveViewSelectedLineBgColor: [bold]
+    optionsTextColor: [cyan]
+    unstagedChangesColor: [red]
+git:
+  pagers:
+    - colorArg: always
+      pager: >-
+        /Users/pranjal.agrawal.001/.config/lazygit/delta-frame --paging=never --dark --syntax-theme ansi
+        --line-numbers
+        --line-numbers-left-format="{nm:>4} │ " --line-numbers-right-format="{np:>4} │ "
+        --minus-style=red --plus-style=green
+        --minus-emph-style="bold reverse red" --plus-emph-style="bold reverse green"
+        --line-numbers-minus-style="#6C7086" --line-numbers-plus-style="#6C7086"
+        --line-numbers-zero-style="#6C7086" --zero-style="#A6ADC8"
+        --line-numbers-left-style="#45475A" --line-numbers-right-style="#45475A" --true-color=always
+        --file-style="bold reverse blue" --file-decoration-style="blue box ul"
+        --hunk-header-style="line-number bold magenta" --hunk-header-decoration-style="bright-black ul"
+        --wrap-max-lines=unlimited --wrap-right-percent=1 --wrap-left-symbol=" " --wrap-right-symbol=" " --wrap-right-prefix-symbol=" "
+    - colorArg: always
+      pager: >-
+        /Users/pranjal.agrawal.001/.config/lazygit/delta-frame --paging=never --dark --syntax-theme ansi
+        --side-by-side --line-numbers
+        --line-numbers-left-format="{nm:>4} │ " --line-numbers-right-format="┃{np:>4} │ "
+        --minus-style=red --plus-style=green
+        --minus-emph-style="bold reverse red" --plus-emph-style="bold reverse green"
+        --line-numbers-minus-style="#6C7086" --line-numbers-plus-style="#6C7086"
+        --line-numbers-zero-style="#6C7086" --zero-style="#A6ADC8"
+        --line-numbers-left-style="#45475A" --line-numbers-right-style="#45475A" --true-color=always
+        --file-style="bold reverse blue" --file-decoration-style="blue box ul"
+        --hunk-header-style="line-number bold magenta" --hunk-header-decoration-style="bright-black ul"
+        --wrap-max-lines=unlimited --wrap-right-percent=1 --wrap-left-symbol=" " --wrap-right-symbol=" " --wrap-right-prefix-symbol=" "
