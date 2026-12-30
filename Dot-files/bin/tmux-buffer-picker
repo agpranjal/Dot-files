@@ -1,6 +1,6 @@
 #!/bin/bash
 set -o pipefail
-export PATH=/opt/homebrew/bin:/usr/bin:/bin SHELL=/bin/sh
+export PATH="${HOMEBREW_PREFIX:+$HOMEBREW_PREFIX/bin:}$PATH" SHELL=/bin/sh
 unset FZF_DEFAULT_OPTS FZF_DEFAULT_OPTS_FILE
 if [[ $1 == preview ]]; then
     tmux save-buffer -b "$2" - | /usr/bin/perl -pe 's/[\x00-\x08\x0b-\x1f\x7f]/./g'

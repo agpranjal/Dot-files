@@ -1,6 +1,19 @@
 # Recreate my Mac terminal
 
-Give Codex this checkout and ask it to follow this README on the destination Mac. The task is to reproduce my terminal appearance, shell, key bindings, editor and command-line tools. Preserve unrelated settings. Back up existing files before replacing them. Never run sync-dotfiles.sh during setup. It copies in the opposite direction.
+Codex, install and configure the software below on the destination Mac. Reuse existing installations, back up files before replacing them and preserve unrelated settings. Never run sync-dotfiles.sh during setup. It copies in the opposite direction.
+
+| Software | What this repo configures |
+| --- | --- |
+| iTerm2 and JetBrains Mono Nerd Font | Profiles, appearance, shortcuts and gestures |
+| Zsh and Oh My Zsh | Shell startup, aliases, completions, autosuggestions and syntax highlighting |
+| Starship | Shell prompt |
+| tmux | Key bindings, popups and clipboard picker |
+| fzf and fzf-tab | Fuzzy search and completion in Zsh, plus optional Bash integration |
+| LunarVim on Neovim | Editor settings, colors, key mappings and plugins |
+| LazyGit and Git Delta | Git interface and diff formatting |
+| Yazi | File manager, key bindings and tmux integration |
+
+Install only these tools and their required dependencies. The Brewfile includes bat, tree and ripgrep for previews and search. Use the built-in macOS shells. Skip optional development tools, cloud CLIs and language servers mentioned in aliases, completion plugins or editor settings. Report any optional features that remain unavailable.
 
 ## 1. Prepare the Mac
 
@@ -11,7 +24,7 @@ brew bundle --file="$PWD/Brewfile"
 brew --prefix
 ```
 
-The source Mac uses Apple Silicon and /opt/homebrew. On Intel or a custom installation, substitute the actual Homebrew prefix for /opt/homebrew in the installed shell, tmux, helper and editor files. Check the Zsh startup block first so it can find brew before PATH is set. The Brewfile includes iTerm2 and JetBrains Mono Nerd Font. It installs current releases. Consult versions.txt for the source versions if behavior differs.
+The same files work with different macOS usernames. Zsh discovers Homebrew using PATH or the usual Apple Silicon and Intel locations. For a custom installation, put brew on PATH in ~/.zprofile before starting Zsh. Helpers inherit PATH from the shell that starts tmux. The Brewfile includes iTerm2 and JetBrains Mono Nerd Font. It installs current releases. Consult versions.txt for the source versions if behavior differs.
 
 ## 2. Install the dependencies outside Homebrew
 
@@ -43,13 +56,13 @@ Back up existing targets outside this checkout, including symlinks. Copy regular
 | yazi/ | ~/.config/yazi/ |
 | lvim/ | ~/.config/lvim/ |
 
-Replace every literal `__RESTORE_HOME__` in the installed LazyGit config.yml with the destination user's absolute home directory. Keep $HOME expressions in shell scripts intact. Restore executable permissions even when the download lost them.
+No home directory substitutions are needed. LazyGit invokes its pager through sh so the home path is resolved at runtime. Keep the shell quoting intact. Restore executable permissions even when the download lost them.
 
 ```sh
 chmod +x ~/.local/bin/{lvim,tmux-buffer-picker,yazi-popup} ~/.config/lazygit/delta-frame
 ```
 
-LunarVim uses config.lua, colors/, lua/user/ and lazy-lock.json. Start lvim with ~/.local/bin on PATH, let the plugin manager initialize and use `:Lazy restore` to restore locked plugins. Check `:checkhealth` for any missing language tooling. Install runtimes such as Node/NVM, Go, Python/pyenv and external CLIs separately as needed. Shell integrations alone do not install those tools.
+LunarVim uses config.lua, colors/, lua/user/ and lazy-lock.json. Start lvim with ~/.local/bin on PATH, let the plugin manager initialize and use `:Lazy restore` to restore locked plugins. Use `:checkhealth` to identify missing dependencies for the configured editor.
 
 ## 4. Restore iTerm2
 
@@ -67,4 +80,4 @@ Open a new interactive iTerm2 window. Zsh starts tmux automatically. Check the S
 
 ## Refresh on the source Mac only
 
-Run `bash sync-dotfiles.sh` from this checkout to take a new snapshot. Review changes and retire obsolete files manually. The script does not delete files. It captures active terminal configuration, excluding old backups, unused LunarVim lua/plugins copies, credentials stores, Git identity and managed hooks, histories, caches, binaries and running sessions. Keep any new secrets out of files copied by the script.
+Run `bash sync-dotfiles.sh` from this checkout to take a new snapshot. The sync stops if a copied text file embeds the current absolute home path. Use $HOME in the source shell file before retrying. Review changes and retire obsolete files manually. The script does not delete files. It captures active terminal configuration, excluding old backups, unused LunarVim lua/plugins copies, credentials stores, Git identity and managed hooks, histories, caches, binaries and running sessions. Keep any new secrets out of files copied by the script.

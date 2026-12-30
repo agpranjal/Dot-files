@@ -190,7 +190,7 @@ def feed(stream):
     except BrokenPipeError:
         pass
 
-with subprocess.Popen(["/opt/homebrew/bin/delta","--width="+str(width),*sys.argv[1:]],
+with subprocess.Popen(["delta","--width="+str(width),*sys.argv[1:]],
                       stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
     sender=threading.Thread(target=feed,args=(proc.stdin,),daemon=True)
     sender.start()

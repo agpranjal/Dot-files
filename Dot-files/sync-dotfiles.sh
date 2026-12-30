@@ -39,10 +39,10 @@ for folder, patterns in [('lvim',('lua/**/*.lua','colors/**/*.lua','after/**/*.l
 # Visible copies survive file pickers that omit dotfiles.
 for dest in ('zsh/.zshrc','tmux/.tmux.conf','fzf/.fzf.zsh'):
     items[dest.replace('/.', '/')] = items[dest]
-for dest in ('fzf/fzf.zsh','fzf/fzf.bash','bin/lvim','lazygit/config.yml'):
-    data, mode = items[dest]
-    replacement = b'__RESTORE_HOME__' if dest.endswith('.yml') else b'$HOME'
-    items[dest] = (data.replace(os.fsencode(home)+b'/', replacement+b'/'),mode)
+# Reject local home paths instead of writing machine-specific snapshots.
+for dest,(data,_) in items.items():
+    if os.fsencode(home)+b'/' in data:
+        raise SystemExit(f'Hardcoded home directory in {dest}. Make the source portable first.')
 # Include profile styling and shortcuts, excluding commands and private state.
 prefs = home/'Library/Preferences/com.googlecode.iterm2.plist'
 if prefs.is_file():
@@ -76,13 +76,16 @@ if prefs.is_file():
     items['iterm2/com.googlecode.iterm2.plist'] = (plistlib.dumps(settings),0o644)
 
 versions = []
+prefix = os.environ.get('HOMEBREW_PREFIX') or subprocess.check_output(['brew','--prefix'],text=True).strip()
+iterm = next((d/'iTerm.app/Contents/Info.plist' for d in (home/'Applications',Path('/Applications'))
+              if (d/'iTerm.app/Contents/Info.plist').is_file()),None)
 for name, path in [('macOS',Path('/System/Library/CoreServices/SystemVersion.plist')),
-                   ('iTerm2',Path('/Applications/iTerm.app/Contents/Info.plist'))]:
-    if path.is_file():
+                   ('iTerm2',iterm)]:
+    if path and path.is_file():
         v = plistlib.loads(path.read_bytes())
         versions.append(name+' '+v.get('ProductVersion',v.get('CFBundleShortVersionString','unknown')))
 for name in ('bat','fzf-tab','git-delta','lazygit','neovim','ripgrep','starship','tmux','tree','yazi','zsh-syntax-highlighting'):
-    link = Path('/opt/homebrew/opt')/name
+    link = Path(prefix)/'opt'/name
     if link.exists():
         versions.append(name+' '+link.resolve().name)
 for folder in ('.oh-my-zsh','.oh-my-zsh/custom/plugins/zsh-autosuggestions','.fzf','.local/share/lunarvim/lvim'):

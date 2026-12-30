@@ -1,9 +1,17 @@
 # Environment and automatic tmux
 export LANG=en_US.UTF-8
 typeset -U path
-if [[ $HOMEBREW_PREFIX != /opt/homebrew || ! -x ${commands[brew]} ]]; then
-  eval "$(/opt/homebrew/bin/brew shellenv)"
+# Login shells may start before brew is on PATH.
+_brew=${commands[brew]:-}
+if [[ ! -x $_brew ]]; then
+  for _brew in "${HOMEBREW_PREFIX:-/opt/homebrew}/bin/brew" /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    [[ -x $_brew ]] && break
+  done
 fi
+if [[ -x $_brew && ( -z $HOMEBREW_PREFIX || -z ${commands[brew]} || $_brew != "$HOMEBREW_PREFIX/bin/brew" ) ]]; then
+  eval "$("$_brew" shellenv)"
+fi
+unset _brew
 if [[ -o interactive && -t 0 && -t 1 && -z $TMUX && $TERM != screen* && $TERM != tmux* && $TERM != dumb ]] && (( $+commands[tmux] )); then
   exec tmux -u
 fi
@@ -11,12 +19,12 @@ fi
 # Development tools
 export GOPATH="$HOME/go"
 path=("$HOME/.local/bin" "$HOME/.cargo/bin" $path "$GOPATH/bin")
-for dir in /opt/fluent-bit/bin /opt/homebrew/opt/{mysql-client,openjdk@21}/bin /usr/local/python3/bin; do
+for dir in "${FLUENT_BIT_BIN:-/opt/fluent-bit/bin}" "$HOMEBREW_PREFIX"/opt/{mysql-client,openjdk@21}/bin "${PYTHON3_BIN:-/usr/local/python3/bin}"; do
   [[ -d $dir ]] && path=("$dir" $path)
 done
 unset dir
-if [[ -d /opt/homebrew/opt/go/libexec ]]; then
-  export GOROOT=/opt/homebrew/opt/go/libexec
+if [[ -d "$HOMEBREW_PREFIX"/opt/go/libexec ]]; then
+  export GOROOT="$HOMEBREW_PREFIX"/opt/go/libexec
   path+=("$GOROOT/bin")
 fi
 export PYENV_ROOT="$HOME/.pyenv"
@@ -99,7 +107,7 @@ if (( $+commands[kubectl] )); then
   unset kc
 fi
 (( $+commands[ngrok] )) && eval "$(ngrok completion)"
-for inc in ~/Downloads/Dev-Tools/google-cloud-sdk/{path,completion}.zsh.inc; do
+for inc in "${CLOUDSDK_ROOT_DIR:-$HOME/Downloads/Dev-Tools/google-cloud-sdk}"/{path,completion}.zsh.inc; do
   [[ -r $inc ]] && source "$inc"
 done
 unset inc
@@ -119,7 +127,7 @@ export FZF_CTRL_T_OPTS="--preview 'if test -d {}; then tree -C -L 2 -- {} | head
 export FZF_ALT_C_OPTS="--preview 'tree -C -L 2 -- {} | head -100'"
 
 # Fuzzy completion
-if [[ -r /opt/homebrew/share/fzf-tab/fzf-tab.zsh ]] && (( $+commands[fzf] )); then
+if [[ -r "$HOMEBREW_PREFIX"/share/fzf-tab/fzf-tab.zsh ]] && (( $+commands[fzf] )); then
   zstyle ':completion:*' menu no
   zstyle ':fzf-tab:*' fzf-flags --layout=reverse --border=rounded --color=16 --bind=enter:toggle+down,shift-tab:toggle+up,tab:accept,ctrl-a:toggle-all
   zstyle ':fzf-tab:*' fzf-pad 4
@@ -128,7 +136,7 @@ if [[ -r /opt/homebrew/share/fzf-tab/fzf-tab.zsh ]] && (( $+commands[fzf] )); th
   zstyle ':fzf-tab:complete:ls:*' fzf-flags ${(s: :)FZF_COMPLETION_OPTS}
   zstyle ':fzf-tab:complete:cd:*' fzf-preview 'tree -C -L 1 -- "$realpath" | head -60'
   zstyle ':fzf-tab:complete:(cat|bat|vim|nvim|lvim|less):*' fzf-preview 'if [[ -d "$realpath" ]]; then tree -C -L 1 -- "$realpath" | head -60; elif [[ -f "$realpath" ]]; then bat --paging=never --color=always --line-range=:100 -- "$realpath"; fi'
-  source /opt/homebrew/share/fzf-tab/fzf-tab.zsh
+  source "$HOMEBREW_PREFIX"/share/fzf-tab/fzf-tab.zsh
 fi
 
 # Aliases and editor
@@ -173,8 +181,8 @@ alias cx="codex exec --skip-git-repo-check -s workspace-write"
 eval "$(starship init zsh)"
 
 # Highlighting must load last
-if [[ -r /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
-  source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+if [[ -r "$HOMEBREW_PREFIX"/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
+  source "$HOMEBREW_PREFIX"/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
   ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=red'
   ZSH_HIGHLIGHT_STYLES[command]='fg=green'
   ZSH_HIGHLIGHT_STYLES[builtin]='fg=green'
