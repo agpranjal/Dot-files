@@ -19,7 +19,7 @@ git:
   pagers:
     - colorArg: always
       pager: >-
-        /Users/pranjal.agrawal.001/.config/lazygit/delta-frame --paging=never --dark --syntax-theme ansi
+        __RESTORE_HOME__/.config/lazygit/delta-frame --paging=never --dark --syntax-theme ansi
         --line-numbers
         --line-numbers-left-format="{nm:>4} │ " --line-numbers-right-format="{np:>4} │ "
         --minus-style=red --plus-style=green
@@ -32,7 +32,7 @@ git:
         --wrap-max-lines=unlimited --wrap-right-percent=1 --wrap-left-symbol=" " --wrap-right-symbol=" " --wrap-right-prefix-symbol=" "
     - colorArg: always
       pager: >-
-        /Users/pranjal.agrawal.001/.config/lazygit/delta-frame --paging=never --dark --syntax-theme ansi
+        __RESTORE_HOME__/.config/lazygit/delta-frame --paging=never --dark --syntax-theme ansi
         --side-by-side --line-numbers
         --line-numbers-left-format="{nm:>4} │ " --line-numbers-right-format="┃{np:>4} │ "
         --minus-style=red --plus-style=green

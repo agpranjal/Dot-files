@@ -16,6 +16,7 @@ def include(source, dest):
         raise SystemExit(f'Expected a local file: {f}')
     items[dest] = (f.read_bytes(), 0o755 if f.stat().st_mode & 0o111 else 0o644)
 for source, dest in [
+    ('.bashrc','bash/bashrc'), ('.fzf.bash','fzf/fzf.bash'),
     ('.zshrc','zsh/.zshrc'), ('.fzf.zsh','fzf/.fzf.zsh'),
     ('.tmux.conf','tmux/.tmux.conf'), ('.config/starship.toml','starship/starship.toml'),
     ('.config/lazygit/config.yml','lazygit/config.yml'),
@@ -35,15 +36,32 @@ for folder, patterns in [('lvim',('lua/**/*.lua','colors/**/*.lua','after/**/*.l
                 continue
             if not any(x.startswith('.') or '.bak' in x for x in f.relative_to(home/'.config').parts):
                 include(f.relative_to(home),str(f.relative_to(home/'.config')))
+# Visible copies survive file pickers that omit dotfiles.
+for dest in ('zsh/.zshrc','tmux/.tmux.conf','fzf/.fzf.zsh'):
+    items[dest.replace('/.', '/')] = items[dest]
+for dest in ('fzf/fzf.zsh','fzf/fzf.bash','bin/lvim','lazygit/config.yml'):
+    data, mode = items[dest]
+    replacement = b'__RESTORE_HOME__' if dest.endswith('.yml') else b'$HOME'
+    items[dest] = (data.replace(os.fsencode(home)+b'/', replacement+b'/'),mode)
 # Include profile styling and shortcuts, excluding commands and private state.
 prefs = home/'Library/Preferences/com.googlecode.iterm2.plist'
 if prefs.is_file():
     p = plistlib.loads(prefs.read_bytes())
     settings = {k:p[k] for k in ('Default Bookmark Guid','TerminalMargin','TerminalVMargin','TabViewType','TabStyleWithAutomaticOption','BadgeRightMargin') if k in p}
+    for key in ('Custom Color Presets','PointerActions','HideScrollbar','UseBorder','WindowPlacement',
+                'PreserveWindowSizeWhenTabBarVisibilityChanges','SoundForEsc','VisualIndicatorForEsc',
+                'HapticFeedbackForEsc','AppleWindowTabbingMode','AppleScrollAnimationEnabled',
+                'AppleSmoothFixedFontsSizeThreshold','AppleAntiAliasingThreshold','ApplePressAndHoldEnabled',
+                'ReportHorizontalScrollEvents','ClickToSelectCommand','PreventEscapeSequenceFromClearingHistory'):
+        if key in p:
+            settings[key] = p[key]
     profiles = settings['New Bookmarks'] = []
     ids = {v.get('Guid') for v in p['New Bookmarks']}
     for v in p['New Bookmarks']:
-        fields = ('Name','Guid','Default Bookmark','Rows','Columns','Terminal Type','Scrollback Lines',
+        fields = ('Status Bar Layout','Prompt Before Closing 2','Show Rich Tab Content','Blink Allowed',
+                  'Timestamps Style','Animate Movement','Progress Bar Height','Use Bright Bold',
+                  'Open Toolbelt','Disable Window Resizing','Unicode Normalization',
+                  'Animate Movement Only in Interactive Apps','BM Growl','Name','Guid','Default Bookmark','Rows','Columns','Terminal Type','Scrollback Lines',
                   'Unlimited Scrollback','Treat Option as Alt','Mouse Reporting','Has Hotkey','Window Type',
                   'Screen','Space','Shortcut','Hide After Opening','Width Percentage','Height Percentage',
                   'Character Encoding','Ambiguous Double Width','Silence Bell','Visual Bell','Flashing Bell',
@@ -58,6 +76,11 @@ if prefs.is_file():
     items['iterm2/com.googlecode.iterm2.plist'] = (plistlib.dumps(settings),0o644)
 
 versions = []
+for name, path in [('macOS',Path('/System/Library/CoreServices/SystemVersion.plist')),
+                   ('iTerm2',Path('/Applications/iTerm.app/Contents/Info.plist'))]:
+    if path.is_file():
+        v = plistlib.loads(path.read_bytes())
+        versions.append(name+' '+v.get('ProductVersion',v.get('CFBundleShortVersionString','unknown')))
 for name in ('bat','fzf-tab','git-delta','lazygit','neovim','ripgrep','starship','tmux','tree','yazi','zsh-syntax-highlighting'):
     link = Path('/opt/homebrew/opt')/name
     if link.exists():

@@ -1,0 +1,231 @@
+# Environment and automatic tmux
+export LANG=en_US.UTF-8
+typeset -U path
+if [[ $HOMEBREW_PREFIX != /opt/homebrew || ! -x ${commands[brew]} ]]; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+fi
+if [[ -o interactive && -t 0 && -t 1 && -z $TMUX && $TERM != screen* && $TERM != tmux* && $TERM != dumb ]] && (( $+commands[tmux] )); then
+  exec tmux -u
+fi
+
+# Development tools
+export GOPATH="$HOME/go"
+path=("$HOME/.local/bin" "$HOME/.cargo/bin" $path "$GOPATH/bin")
+for dir in /opt/fluent-bit/bin /opt/homebrew/opt/{mysql-client,openjdk@21}/bin /usr/local/python3/bin; do
+  [[ -d $dir ]] && path=("$dir" $path)
+done
+unset dir
+if [[ -d /opt/homebrew/opt/go/libexec ]]; then
+  export GOROOT=/opt/homebrew/opt/go/libexec
+  path+=("$GOROOT/bin")
+fi
+export PYENV_ROOT="$HOME/.pyenv"
+[[ -d $PYENV_ROOT/bin ]] && path+=("$PYENV_ROOT/bin")
+(( $+commands[pyenv] )) && eval "$(pyenv init - zsh)"
+
+# Expose Node binaries immediately. Load the version manager on demand.
+export NVM_DIR="$HOME/.nvm"
+if [[ -s $NVM_DIR/nvm.sh ]]; then
+  if [[ ! -x $NVM_BIN/node && -r $NVM_DIR/alias/default ]]; then
+    node_default=$(<"$NVM_DIR/alias/default")
+    node_bins=("$NVM_DIR"/versions/node/v${node_default#v}(|.*)/bin(N/nOn))
+    if [[ -n $node_bins[1] ]]; then
+      export NVM_BIN=$node_bins[1]
+      export NVM_INC=${NVM_BIN:h}/include/node
+    fi
+    unset node_default node_bins
+  fi
+  if [[ -x $NVM_BIN/node ]]; then
+    path=("$NVM_BIN" $path)
+    function nvm {
+      unfunction nvm
+      source "$NVM_DIR/nvm.sh" --no-use
+      nvm "$@"
+    }
+  else
+    source "$NVM_DIR/nvm.sh"
+  fi
+fi
+
+# Oh My Zsh initializes completion once
+[[ -d ~/.docker/completions ]] && fpath=(~/.docker/completions $fpath)
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME=""
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+plugins=(
+  colored-man-pages 
+  zsh-autosuggestions
+  jsontools
+  aws
+  npm 
+  pip
+  gitfast
+  heroku
+  pm2
+  safe-paste
+  yarn
+  z
+  fancy-ctrl-z
+  gitignore
+  terraform
+)
+
+source $ZSH/oh-my-zsh.sh
+
+# Keep existing history limits and shared history
+export HISTSIZE=1000000000
+setopt share_history hist_find_no_dups
+ZLE_SPACE_SUFFIX_CHARS=$'|&'
+bindkey "^ " autosuggest-accept
+
+# bind option + left/right to move b/w words in iterm
+bindkey '^[[1;3D' backward-word
+bindkey '^[[1;3C' forward-word
+
+autoload -Uz history-search-end
+zle -N history-beginning-search-backward-end history-search-end
+zle -N history-beginning-search-forward-end history-search-end
+for key in '^[[A' '^[OA'; do bindkey "$key" history-beginning-search-backward-end; done
+for key in '^[[B' '^[OB'; do bindkey "$key" history-beginning-search-forward-end; done
+unset key
+
+# Refresh kubectl completion when its executable changes
+if (( $+commands[kubectl] )); then
+  kc="$ZSH_CACHE_DIR/kubectl.zsh"
+  if [[ ! -s $kc || $commands[kubectl] -nt $kc ]]; then
+    kubectl completion zsh >| "$kc.$$" && [[ -s $kc.$$ ]] && mv -f "$kc.$$" "$kc"
+  fi
+  [[ -s $kc ]] && source "$kc"
+  unset kc
+fi
+(( $+commands[ngrok] )) && eval "$(ngrok completion)"
+for inc in ~/Downloads/Dev-Tools/google-cloud-sdk/{path,completion}.zsh.inc; do
+  [[ -r $inc ]] && source "$inc"
+done
+unset inc
+
+# fzf and bat use the terminal palette
+export BAT_THEME=ansi
+[[ -r ~/.fzf.zsh ]] && source ~/.fzf.zsh
+export FZF_DEFAULT_OPTS="
+--cycle --layout=reverse --border=rounded --info=inline --multi
+--color=16,bg:-1,fg:-1,bg+:-1,fg+:4:bold,hl:1,hl+:1,border:8,prompt:4,pointer:2,marker:5,info:6,gutter:-1
+--prompt='❯ ' --pointer='>' --marker='+' --bind='?:toggle-preview,ctrl-s:toggle,ctrl-a:toggle-all,tab:accept'
+"
+export FZF_COMPLETION_OPTS="--height=~40% --min-height=1 --bind=enter:toggle+down,shift-tab:toggle+up,tab:accept,ctrl-a:toggle-all"
+export FZF_DEFAULT_COMMAND="rg --files --hidden --glob '!.git'"
+export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+export FZF_CTRL_T_OPTS="--preview 'if test -d {}; then tree -C -L 2 -- {} | head -100; else bat --paging=never --style=numbers --color=always --line-range=:200 -- {}; fi'"
+export FZF_ALT_C_OPTS="--preview 'tree -C -L 2 -- {} | head -100'"
+
+# Fuzzy completion
+if [[ -r /opt/homebrew/share/fzf-tab/fzf-tab.zsh ]] && (( $+commands[fzf] )); then
+  zstyle ':completion:*' menu no
+  zstyle ':fzf-tab:*' fzf-flags --layout=reverse --border=rounded --color=16 --bind=enter:toggle+down,shift-tab:toggle+up,tab:accept,ctrl-a:toggle-all
+  zstyle ':fzf-tab:*' fzf-pad 4
+  # Share the recursive completion menu's styling, sizing and keys with ls.
+  zstyle ':fzf-tab:complete:ls:*' use-fzf-default-opts yes
+  zstyle ':fzf-tab:complete:ls:*' fzf-flags ${(s: :)FZF_COMPLETION_OPTS}
+  zstyle ':fzf-tab:complete:cd:*' fzf-preview 'tree -C -L 1 -- "$realpath" | head -60'
+  zstyle ':fzf-tab:complete:(cat|bat|vim|nvim|lvim|less):*' fzf-preview 'if [[ -d "$realpath" ]]; then tree -C -L 1 -- "$realpath" | head -60; elif [[ -f "$realpath" ]]; then bat --paging=never --color=always --line-range=:100 -- "$realpath"; fi'
+  source /opt/homebrew/share/fzf-tab/fzf-tab.zsh
+fi
+
+# Aliases and editor
+alias gitlog="git log --all --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit"
+
+# Config for less pager program
+# export LESS='--quit-if-one-screen --incsearch --ignore-case --LONG-PROMPT --RAW-CONTROL-CHARS --HILITE-UNREAD --tabs=4 --no-init --window=-5'
+export LESS='--quit-if-one-screen --incsearch --ignore-case --LONG-PROMPT --RAW-CONTROL-CHARS --tabs=4 --no-init --window=-5'
+
+# Aliases for clear and ls
+alias cl="clear"
+alias cle="clear"
+alias clea="clear"
+alias rls="ls"
+
+ulimit -c unlimited
+alias lg=lazygit
+export CONFIG_DIR="$HOME/.config/lazygit"
+alias nvim=lvim
+if [ -x "$(command -v lvim)" ]; then
+  export VISUAL=lvim
+elif [ -x "$(command -v nvim)" ]; then
+  export VISUAL=nvim
+elif [ -x "$(command -v vim)" ]; then
+  export VISUAL=vim
+else
+  export VISUAL=vi
+fi
+export EDITOR="$VISUAL"
+
+alias S="if [ -d 'venv' ]; then source venv/bin/activate; else source .venv/bin/activate; fi"
+alias D=deactivate
+alias lz="lazygit"
+alias k='kubectl'
+
+export KIND_EXPERIMENTAL_PROVIDER=podman
+
+alias cx="codex exec --skip-git-repo-check -s workspace-write"
+
+# Terminal integration and prompt
+[[ -r ~/.iterm2_shell_integration.zsh ]] && source ~/.iterm2_shell_integration.zsh
+eval "$(starship init zsh)"
+
+# Highlighting must load last
+if [[ -r /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
+  source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+  ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=red'
+  ZSH_HIGHLIGHT_STYLES[command]='fg=green'
+  ZSH_HIGHLIGHT_STYLES[builtin]='fg=green'
+  ZSH_HIGHLIGHT_STYLES[alias]='fg=green'
+  ZSH_HIGHLIGHT_STYLES[path]='fg=blue'
+  ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=yellow'
+  ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=yellow'
+  ZSH_HIGHLIGHT_STYLES[single-hyphen-option]='fg=cyan'
+  ZSH_HIGHLIGHT_STYLES[double-hyphen-option]='fg=cyan'
+fi
+
+# Leave the shell in Yazi's last directory on q.
+unalias y 2>/dev/null || true
+function y() {
+  local tmp cwd
+  tmp=$(mktemp -t yazi-cwd) || return 1
+  {
+    command yazi "$@" --cwd-file="$tmp"
+    cwd=$(<"$tmp")
+    if [[ -n $cwd && $cwd != "$PWD" ]]; then
+      builtin cd -- "$cwd"
+    fi
+  } always {
+    command rm -f -- "$tmp"
+  }
+}
+
+# Launch the same y command from tmux without submitting unfinished input.
+_yazi_from_tmux() {
+  [[ -z $BUFFER ]] || zle push-line
+  BUFFER=y
+  zle accept-line
+}
+zle -N _yazi_from_tmux
+bindkey -M emacs '^[[99;5~' _yazi_from_tmux
+bindkey -M viins '^[[99;5~' _yazi_from_tmux
+
+# Match ls Tab colours while retaining fzf's recursive walker for ls **.
+_fzf_ls_paths() {
+  FZF_DEFAULT_OPTS='' FZF_DEFAULT_COMMAND='' command fzf --filter='' --no-sort \
+    --walker=file,dir,follow,hidden --walker-root="$1" </dev/tty |
+    /usr/bin/perl -ne '
+      BEGIN { $| = 1 }
+      chomp;
+      my $p = $_;
+      $p =~ s{/$}{};
+      my $c = -l $p ? "35" : m{/$} ? "1;36" : -x $p ? "31" : "";
+      print $c ? "\e[${c}m$_\e[0m\n" : "$_\n";
+    '
+}
+_fzf_complete_ls() {
+  local FZF_COMPLETION_PATH_OPTS="${FZF_COMPLETION_PATH_OPTS-} --ansi"
+  __fzf_generic_path_completion "$prefix" "$1" _fzf_ls_paths "-m" "" " "
+}
