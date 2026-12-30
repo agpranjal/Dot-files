@@ -45,6 +45,7 @@
       "toml",
       "vim",
       "vimdoc",
+      "xml",
       "yaml"
     ],
     "providers": {
